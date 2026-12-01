@@ -9,6 +9,9 @@ class EndPoints {
   //booking slot
   static const apiGetAllServices = "services";
   static const apiGetfetchoffers = "offers";
+
+  /// Offers the signed-in customer can still use (used/expired ones are hidden).
+  static const apiGetMyOffers = "offers/available";
   static const apiGetPublicPartners = "partners/public";
 
   //offer coupons (applied by the customer at booking time)

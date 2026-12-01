@@ -50,33 +50,10 @@ class Page4View extends GetView<DashboardController> {
                 //   ),
                 // ),
 
-                // ---------- Avatar ----------
-                const SizedBox(height: 20),
+                // ---------- Profile card → Account & Privacy ----------
+                _profileCard(),
 
-                // ---------- Name, Email, Phone ----------
-                Obx(
-                  () => Text(
-                    controller.customerName.value.isEmpty
-                        ? "customer".tr
-                        : controller.customerName.value,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 4),
-                Obx(
-                  () => Text(
-                    controller.customerPhone.value.isEmpty
-                        ? ""
-                        : controller.customerPhone.value,
-                    style: const TextStyle(fontSize: 16, color: Colors.grey),
-                  ),
-                ),
-
-                const SizedBox(height: 30),
+                const SizedBox(height: 26),
                 // ---------- Quick Actions ----------
                 Row(
                   children: [
@@ -134,7 +111,7 @@ class Page4View extends GetView<DashboardController> {
 
                     _simpleMenuTile(
                       icon: Icons.confirmation_number_outlined,
-                      title: "my_coupons".tr,
+                      title: "my_rewards".tr,
                       onTap: () => Get.toNamed(Routes.mycoupons),
                     ),
                     const SizedBox(height: 10),
@@ -172,6 +149,10 @@ class Page4View extends GetView<DashboardController> {
                       title: "privacy_policy".tr,
                       onTap: () => Get.toNamed(Routes.privacypolicy),
                     ),
+                    const SizedBox(height: 10),
+
+                    // Logout lives here now (moved out of Account & Privacy).
+                    _logoutTile(),
                     // _simpleMenuTile(
                     //   title: "my_locations".tr,
                     //   onTap: () => Get.toNamed(Routes.locationslist),
@@ -214,95 +195,113 @@ class Page4View extends GetView<DashboardController> {
                   ],
                 ),
 
-                const SizedBox(height: 35),
-
-                // ---------- Delete Account ----------
-                // Placed directly above Logout: permanent, so it needs an extra
-                // confirmation screen before anything happens.
-                GestureDetector(
-                  onTap: () => Get.toNamed(Routes.deleteAccount),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF6F6F8),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFFFCDD2)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.delete_forever_outlined,
-                          color: Colors.red,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          "delete_account".tr,
-                          style: const TextStyle(
-                            color: Colors.red,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                // ---------- Logout Button ----------
-                GestureDetector(
-                  onTap: () {
-                    Get.dialog(
-                      CustomConfirmationDialog(
-                        header: "logout".tr,
-                        body: "are_you_sure_you_want_to_logout".tr,
-                        yesText: "logout".tr,
-                        noText: "cancel".tr,
-                        onYes: () {
-                          Get.back(); // close dialog
-                          controller.logout(); // actual logout
-                        },
-                        onNo: () {
-                          Get.back(); // just close dialog
-                        },
-                      ),
-                      barrierDismissible: false,
-                    );
-                  },
-                  child: Container(
-                    // margin: const EdgeInsets.symmetric(horizontal: 20),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xffffe8e8),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.logout, color: Colors.red),
-                        const SizedBox(width: 8),
-                        Text(
-                          "logout".tr,
-                          style: const TextStyle(
-                            color: Colors.red,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 20),
+                // Delete account stays on the Account & Privacy screen,
+                // reachable from the profile card above.
+                const SizedBox(height: 30),
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  Widget _profileCard() {
+    return InkWell(
+      onTap: () => Get.toNamed(Routes.accountPrivacy),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            // ---------- Avatar ----------
+            Obx(
+              () => CircleAvatar(
+                radius: 24,
+                backgroundColor: AppColors.secondaryLight,
+                child: Text(
+                  _initials(controller.customerName.value),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textWhiteLight,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+
+            // ---------- Name + phone ----------
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Obx(
+                    () => Text(
+                      controller.customerName.value.isEmpty
+                          ? "customer".tr
+                          : controller.customerName.value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Obx(
+                    () => Text(
+                      controller.customerPhone.value,
+                      // Phone numbers are left-to-right even in Arabic, otherwise
+                      // the leading '+' jumps to the other end of the number.
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Icon(
+              Icons.arrow_forward_ios,
+              size: 16,
+              color: Colors.black38,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// "Asdasda Q" -> "AQ" (single word -> "A"), "?" when the name is empty.
+  String _initials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return "?";
+
+    final first = parts.first.substring(0, 1);
+    final last = parts.length > 1 ? parts.last.substring(0, 1) : "";
+    return "$first$last".toUpperCase();
   }
 
   Widget _quickActionCard({
@@ -348,15 +347,16 @@ class Page4View extends GetView<DashboardController> {
         height: 56,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
-          color: const Color(0xffF1F1F1),
+          color: Colors.white,
           borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.borderLightGrayLight),
         ),
         child: Row(
           children: [
             Icon(
               icon,
               size: 24,
-              color: Colors.black87,
+              color: AppColors.secondaryLight,
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -368,22 +368,84 @@ class Page4View extends GetView<DashboardController> {
                 ),
               ),
             ),
-            Container(
-              height: 28,
-              width: 28,
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.arrow_forward_ios,
-                size: 14,
-                color: Colors.black54,
-              ),
+            const Icon(
+              Icons.arrow_forward_ios,
+              size: 14,
+              color: Colors.black,
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// Logout: red border + red text, with the same confirmation dialog the
+  /// Account & Privacy screen used before it moved here.
+  Widget _logoutTile() {
+    return InkWell(
+      onTap: _confirmLogout,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.errorLight),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.logout,
+              size: 24,
+              color: AppColors.errorLight,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                "logout".tr,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.errorLight,
+                ),
+              ),
+            ),
+            const Icon(
+              Icons.arrow_forward_ios,
+              size: 14,
+              color: AppColors.errorLight,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmLogout() {
+    Get.dialog(
+      CustomConfirmationDialog(
+        header: 'logout'.tr,
+        body: 'are_you_sure_you_want_to_logout'.tr,
+        yesText: 'logout'.tr,
+        noText: 'cancel'.tr,
+        onYes: () {
+          Get.back(); // close dialog
+
+          // The logout lives on the dashboard controller (this tab always has
+          // it registered). Falling back to plain navigation keeps the button
+          // usable if it ever is not.
+          if (Get.isRegistered<DashboardController>()) {
+            Get.find<DashboardController>().logout();
+          } else {
+            Get.offAllNamed(Routes.login);
+          }
+        },
+        onNo: () {
+          Get.back(); // just close dialog
+        },
+      ),
+      barrierDismissible: false,
     );
   }
 }

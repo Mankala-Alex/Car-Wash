@@ -32,7 +32,8 @@ const Map<String, String> arSA = {
   "doorstep_car_wash": "غسيل سيارات عند المنزل",
   "convenience_at_your_home": "الراحة في منزلك",
   "in_store_car_wash": "غسيل سيارات داخل المتجر",
-  "visit_us_for_a_premium_clean": "زرنا للحصول على تنظيف مميز",
+  "visit_us_for_a_premium_clean":
+      "بعد كل غسلة عند بابك، توصلك مكافأة تستخدمها عند شركائنا الموثوقين",
   "off_50": "خصم 50%",
   "expires_in": "ينتهي خلال",
   "days": "أيام",
@@ -64,7 +65,7 @@ const Map<String, String> arSA = {
   "my_cars": "سياراتي",
   "my_locations": "مواقعي",
   "language_selection": "اختيار اللغة",
-  "my_coupons": "كوبوناتي",
+  "my_rewards": "مكافأتي",
   "offers": "العروض",
   "logout": "تسجيل الخروج",
   "are_you_sure_you_want_to_logout": "هل أنت متأكد أنك تريد تسجيل الخروج؟",
@@ -153,6 +154,16 @@ const Map<String, String> arSA = {
   "no_description_available": "لا يوجد وصف متاح.",
   "terms_conditions": "الشروط والأحكام",
   "redeem_now": "استرد الآن",
+  "book_claim_offer": "احجز واستفد من العرض",
+  "choose_service_for_offer": "اختر الخدمة",
+  "choose_service_for_offer_hint":
+      "يمكن استخدام هذا العرض على أكثر من خدمة. اختر الخدمة التي تريد حجزها.",
+  "offer_applied": "تم تطبيق العرض",
+  "change_coupon": "تغيير",
+  "every_day_any_time": "صالح كل يوم · أي وقت",
+  "no_dates_for_offer": "لا توجد تواريخ متاحة لهذا العرض",
+  "no_offer_slots_for_this_date":
+      "لا توجد مواعيد متاحة لهذا العرض في هذا التاريخ",
   "no_offers_available": "لا توجد عروض متاحة",
   "visual_proof": "إثبات مرئي",
   "before": "قبل",
@@ -561,10 +572,33 @@ const Map<String, String> arSA = {
   "delete_account_item_history_kept":
       "يتم الاحتفاظ بالحجوزات السابقة وسجلات الدفع لأغراض المحاسبة دون بياناتك الشخصية",
 
+  // ---------- الحساب والخصوصية ----------
+  "account_privacy": "الحساب والخصوصية",
+  "account_safe_with_us": "حسابك آمن معنا",
+  "account_privacy_desc": "يمكنك إدارة إعدادات حسابك وتفضيلات الخصوصية من هنا.",
+  "delete_account_desc": "حذف حسابك وكل البيانات المرتبطة به نهائيًا.",
+  "logout_desc": "تسجيل الخروج من حسابك.",
+
   // ---------- Notification permission ----------
   "notifications_title": "تفعيل الإشعارات",
   "notifications_body":
       "اسمح بالإشعارات لنخبرك فور تأكيد حجزك، أو عند انطلاق الفني إليك، أو عند جاهزية سيارتك.",
   "allow_notifications": "السماح بالإشعارات",
-  "offers_for_you": "العروض لك",
+  "offers_for_you": "العروض",
+
+  // -------- إلغاء الحجز بواسطة الفني / نتيجة المراجعة --------
+  "cancel_under_review": "طلب الإلغاء قيد المراجعة",
+  "cancel_under_review_technician":
+      "الإلغاء قيد المراجعة — الفني أبلغ عن مشكلة",
+  "cancel_rejected_title": "تم رفض طلب الإلغاء",
+  "cancel_approved_title": "تمت الموافقة على الإلغاء",
+  "cancelled_by_technician": "تم الإلغاء بواسطة الفني",
+  "cancel_reason": "السبب",
+  "refund_approved_amount":
+      "تم استرداد {{amount}} ريال إلى وسيلة الدفع الأصلية",
+  "refund_not_required": "لم يتم دفع مبلغ لهذا الحجز",
+  "refund_processing": "فريقنا يعالج عملية الاسترداد",
+  "review_from_office": "رسالة من فريقنا",
+  "refund_rejected": "لم تتم الموافقة على استرداد المبلغ لهذا الحجز",
+  "refund_decision_pending": "سيقرر فريقنا بشأن استرداد المبلغ",
 };

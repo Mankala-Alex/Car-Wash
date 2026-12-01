@@ -9,6 +9,7 @@ import 'package:get/get.dart';
 import 'package:car_wash_customer_app/app/controllers/dashboard/booking_history_details_controller.dart';
 import 'package:car_wash_customer_app/app/custome_widgets/riyal_amount.dart';
 import 'package:car_wash_customer_app/app/custome_widgets/skeleton_box.dart';
+import 'package:car_wash_customer_app/app/routes/app_routes.dart';
 import 'package:car_wash_customer_app/app/theme/app_theme.dart';
 
 class BookingHistoryDetailsView
@@ -56,6 +57,17 @@ class BookingHistoryDetailsView
           children: [
             // ================= BOOKING IDENTITY =================
             _bookingHeader(b),
+
+            // ================= CANCELLATION / REFUND =================
+            // The customer must understand exactly what happened: who asked to
+            // cancel (him or the technician), whether the office decided yet,
+            // and whether the money was refunded — with the office's message.
+            if ((b.cancellationStatus ?? '').isNotEmpty ||
+                (b.cancellationReviewMessage ?? '').isNotEmpty ||
+                b.isCancelled) ...[
+              const SizedBox(height: 18),
+              _cancellationCard(b),
+            ],
 
             const SizedBox(height: 18),
 
@@ -210,12 +222,9 @@ class BookingHistoryDetailsView
   /// The real support channel is not defined yet, so this only proves the
   /// button is reachable from the booking details page.
   void _openSupport(Datum booking) {
-    Get.snackbar(
-      "contact_support".tr,
-      "contact_support_coming_soon".tr,
-      snackPosition: SnackPosition.BOTTOM,
-      margin: const EdgeInsets.all(16),
-    );
+    // Opens the real support chat with this booking attached, so the agent sees
+    // which cancelled booking the customer is talking about.
+    Get.toNamed(Routes.supportChat, arguments: {'booking_id': booking.id});
   }
 
   Widget _buildReviewSection() {
@@ -547,6 +556,129 @@ class BookingHistoryDetailsView
   //     ),
   //   );
   // }
+  // ================= CANCELLATION / REFUND =================
+  /// Everything the customer needs to know about a cancellation:
+  /// who asked for it, whether the office decided, the refund state and the
+  /// message the office wrote for him.
+  Widget _cancellationCard(Datum b) {
+    final state = (b.cancellationStatus ?? '').toUpperCase();
+    final byTechnician = b.isCancelledByTechnician;
+    final refund = (b.refundStatus ?? '').toUpperCase();
+
+    final bool pending = state == 'REQUESTED';
+    final bool approved = state == 'APPROVED' || b.isCancelled;
+    final bool rejected = state == 'REJECTED';
+
+    final Color color = pending
+        ? const Color(0xFFF0B429)
+        : rejected
+        ? const Color(0xFFC0392B)
+        : const Color(0xFF2E7D32);
+
+    final String title = state.isEmpty
+        ? "review_from_office".tr
+        : pending
+        ? (byTechnician
+              ? "cancel_under_review_technician".tr
+              : "cancel_under_review".tr)
+        : rejected
+        ? "cancel_rejected_title".tr
+        : (byTechnician
+              ? "cancelled_by_technician".tr
+              : "cancel_approved_title".tr);
+
+    String refundLine = '';
+    // The refund state is read from `refund_status`, never guessed from the
+    // booking status: a cancelled booking can be refunded OR refused.
+    if (refund == 'REFUNDED' || refund == 'VOIDED') {
+      final amount = b.refundAmount ?? b.amount;
+      refundLine = "refund_approved_amount".trParams({"amount": amount});
+    } else if (refund == 'REJECTED') {
+      refundLine = "refund_rejected".tr;
+    } else if (refund == 'NOT_REQUIRED') {
+      refundLine = "refund_not_required".tr;
+    } else if (refund == 'FAILED') {
+      refundLine = "refund_processing".tr;
+    } else if (refund.isNotEmpty) {
+      refundLine = "refund_processing".tr;
+    } else if (pending) {
+      refundLine = "refund_decision_pending".tr;
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                pending
+                    ? Icons.hourglass_top_rounded
+                    : rejected
+                    ? Icons.cancel_outlined
+                    : Icons.verified_rounded,
+                color: color,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if ((b.cancellationReasonLabel ?? '').isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              "${"cancel_reason".tr}: ${b.cancellationReasonLabel}"
+              "${(b.cancellationNotes ?? '').isNotEmpty ? ' — ${b.cancellationNotes}' : ''}",
+              style: const TextStyle(fontSize: 13, color: Colors.black87),
+            ),
+          ],
+          if ((b.cancellationReviewMessage ?? '').isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                b.cancellationReviewMessage!,
+                style: TextStyle(fontSize: 13, color: color, height: 1.4),
+              ),
+            ),
+          ],
+          if (refundLine.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              refundLine,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _detailsCard(b) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -562,17 +694,9 @@ class BookingHistoryDetailsView
             "${controller.dateText} • ${controller.timeText}",
           ),
           const Divider(),
-          _detailRow(
-            Icons.location_on,
-            "service".tr,
-            b.serviceName,
-          ),
+          _detailRow(Icons.location_on, "service".tr, b.serviceName),
           const Divider(),
-          _detailRow(
-            Icons.credit_card,
-            "payment".tr,
-            b.status,
-          ),
+          _detailRow(Icons.credit_card, "payment".tr, b.status),
         ],
       ),
     );
@@ -583,11 +707,13 @@ class BookingHistoryDetailsView
   /// All three values come from the backend — the app never computes VAT.
   Widget _priceBreakdownCard(Datum b) {
     final bool hasBreakdown = b.totalAmount > 0;
-    final double total =
-        hasBreakdown ? b.totalAmount : (double.tryParse(b.amount) ?? 0);
+    final double total = hasBreakdown
+        ? b.totalAmount
+        : (double.tryParse(b.amount) ?? 0);
     final double vatAmount = hasBreakdown ? b.vatAmount : 0;
-    final double serviceAmount =
-        hasBreakdown ? b.serviceAmount : (total - vatAmount);
+    final double serviceAmount = hasBreakdown
+        ? b.serviceAmount
+        : (total - vatAmount);
 
     final String vatLabel = "vat".tr;
     final String rate = b.vatPercentage % 1 == 0

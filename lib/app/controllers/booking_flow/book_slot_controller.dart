@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 import 'dart:convert';
+import 'package:intl/intl.dart';
 import 'package:car_wash_customer_app/app/controllers/booking_flow/features_list_controller.dart';
 import 'package:car_wash_customer_app/app/helpers/flutter_toast.dart';
 import 'package:car_wash_customer_app/app/helpers/shared_preferences.dart';
@@ -107,6 +108,37 @@ class BookSlotController extends GetxController {
   /// The coupon the customer applied (null = none).
   final appliedCoupon = Rx<OfferCouponModel?>(null);
 
+  //-----------------------
+  // OFFER ("Book & Claim Offer")
+  //-----------------------
+
+  /// Code of the offer the customer arrived with (empty = normal booking).
+  ///
+  /// Coming from the Offer Details screen it is applied automatically as soon
+  /// as a slot is chosen, and it restricts the dates/time slots so a slot the
+  /// backend would reject can never be picked.
+  String offerCouponCode = "";
+  String offerCouponTitle = "";
+
+  /// Weekdays the offer is valid on (`0 = Sunday … 6 = Saturday`).
+  /// Empty = every day.
+  List<int> offerAllowedDays = const [];
+
+  /// Slot start times (`11:20`) the offer is valid at. Empty = any time.
+  List<String> offerAllowedStartTimes = const [];
+
+  bool get isOfferBooking => offerCouponCode.isNotEmpty;
+
+  bool get hasOfferDayRestriction =>
+      isOfferBooking && offerAllowedDays.isNotEmpty;
+
+  bool get hasOfferSlotRestriction =>
+      isOfferBooking && offerAllowedStartTimes.isNotEmpty;
+
+  /// Set once the customer removes the offer coupon (or applies a different
+  /// one), so the automatic re-apply never fights their choice.
+  bool _offerCouponOptedOut = false;
+
   /// Price split returned by `offers/coupons/validate` once a coupon is applied.
   final couponBreakdown = Rx<CouponPriceBreakdown?>(null);
 
@@ -153,6 +185,8 @@ class BookSlotController extends GetxController {
     serviceId = (data["service_id"] ?? data["id"] ?? "").toString();
     features = List<String>.from(data["features"] ?? []);
 
+    _readOfferArguments(data);
+
     // VAT breakdown comes from the backend; missing values mean "no extra tax".
     final double parsedPrice = double.tryParse(price.value) ?? 0.0;
     vatPercentage.value = _toDouble(data["vat_percentage"]);
@@ -170,6 +204,122 @@ class BookSlotController extends GetxController {
   static double _toDouble(dynamic value, {double fallback = 0}) {
     if (value is num) return value.toDouble();
     return double.tryParse(value?.toString() ?? '') ?? fallback;
+  }
+
+  /// Reads the offer context sent by the Offer Details screen
+  /// (`coupon_code` / `coupon_title` / `coupon_days` / `coupon_slot_times`).
+  void _readOfferArguments(Map data) {
+    offerCouponCode = (data["coupon_code"] ?? "").toString().trim();
+    offerCouponTitle = (data["coupon_title"] ?? "").toString().trim();
+
+    final rawDays = data["coupon_days"];
+    offerAllowedDays = rawDays is List
+        ? rawDays
+            .map((day) => int.tryParse(day?.toString() ?? ""))
+            .whereType<int>()
+            .map((day) => day % 7)
+            .toList()
+        : const [];
+
+    final rawTimes = data["coupon_slot_times"];
+    offerAllowedStartTimes = rawTimes is List
+        ? rawTimes
+            .map((time) => time?.toString().trim() ?? "")
+            .where((time) => time.isNotEmpty)
+            .toList()
+        : const [];
+
+    if (isOfferBooking) {
+      print(
+        "🎟️ Offer booking ($offerCouponCode) → days: $offerAllowedDays, "
+        "slots: $offerAllowedStartTimes",
+      );
+    }
+  }
+
+  /// `0 = Sunday … 6 = Saturday` for [date]
+  /// (Dart's [DateTime.weekday] is `1 = Monday … 7 = Sunday`).
+  static int weekdaySundayFirst(DateTime date) => date.weekday % 7;
+
+  bool _matchesOfferDay(DateTime date) {
+    if (!hasOfferDayRestriction) return true;
+    return offerAllowedDays.contains(weekdaySundayFirst(date));
+  }
+
+  /// `"11:20:00"` / `"11:20"` -> `"11:20"`.
+  static String normalizeStartTime(String raw) {
+    final value = raw.trim();
+    final parts = value.split(':');
+    if (parts.length < 2) return value;
+
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return value;
+
+    return '${hour.toString().padLeft(2, '0')}:'
+        '${minute.toString().padLeft(2, '0')}';
+  }
+
+  bool _matchesOfferStartTime(TimeslotDatum slot) {
+    if (!hasOfferSlotRestriction) return true;
+
+    final allowed = offerAllowedStartTimes.map(normalizeStartTime).toSet();
+
+    return allowed.contains(normalizeStartTime(slot.startTime)) ||
+        allowed.contains(normalizeStartTime(slot.time));
+  }
+
+  static const List<String> _dayNamesEn = [
+    'Sunday',
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+  ];
+
+  static const List<String> _dayNamesAr = [
+    'الأحد',
+    'الاثنين',
+    'الثلاثاء',
+    'الأربعاء',
+    'الخميس',
+    'الجمعة',
+    'السبت',
+  ];
+
+  String _time12hLabel(String hhmm) {
+    final parts = normalizeStartTime(hhmm).split(':');
+    if (parts.length < 2) return hhmm;
+
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return hhmm;
+
+    return DateFormat('h:mm a').format(DateTime(2000, 1, 1, hour, minute));
+  }
+
+  /// `"Sunday · 11:20 AM"` — why only some dates/slots are offered.
+  ///
+  /// Empty when this is not an offer booking or the offer has no rule.
+  String get offerRestrictionLabel {
+    if (!isOfferBooking) return '';
+
+    final isArabic =
+        (Get.locale?.languageCode ?? 'en').toLowerCase().startsWith('ar');
+    final dayNames = isArabic ? _dayNamesAr : _dayNamesEn;
+
+    final parts = <String>[];
+
+    if (offerAllowedDays.isNotEmpty) {
+      parts.add(offerAllowedDays.map((day) => dayNames[day % 7]).join(', '));
+    }
+    if (offerAllowedStartTimes.isNotEmpty) {
+      parts.add(offerAllowedStartTimes.map(_time12hLabel).join(', '));
+    }
+
+    return parts.join(' · ');
   }
 
   /// Re-reads the price breakdown (price, VAT rate/amount and total) from the
@@ -258,7 +408,7 @@ class BookSlotController extends GetxController {
   //-----------------------
   // TIME SLOT SELECTION
   //-----------------------
-  void updateSelectedTimeSlot(TimeslotDatum slot) {
+  Future<void> updateSelectedTimeSlot(TimeslotDatum slot) async {
     selectedTimeSlot.value = slot.displayStartLabel;
     selectedSlotTime24h =
         slot.startTime.isNotEmpty ? slot.startTime : slot.time;
@@ -266,8 +416,65 @@ class BookSlotController extends GetxController {
 
     // Coupon rules can depend on the slot (day + start time), so a different
     // slot means a different set of usable coupons.
-    if (hasCouponApplied) removeCoupon();
-    loadAvailableCoupons();
+    _clearCoupon();
+    await loadAvailableCoupons();
+
+    // "Book & Claim Offer": the offer's own code is applied automatically as
+    // soon as the booking has a slot (the backend validates day + time).
+    await autoApplyOfferCoupon();
+  }
+
+  /// Re-applies the coupon of the offer this booking was started from.
+  ///
+  /// Returns true when the code is applied. Does nothing for a normal booking,
+  /// before a slot exists (the coupon rules need the slot) or once the customer
+  /// removed / replaced the coupon themselves.
+  Future<bool> autoApplyOfferCoupon() async {
+    final code = offerCouponCode.trim();
+    if (code.isEmpty || selectedSlotId.value == 0) return false;
+    if (_offerCouponOptedOut) return false;
+
+    final alreadyApplied =
+        (appliedCoupon.value?.code ?? '').toUpperCase() == code.toUpperCase();
+    if (alreadyApplied) return true;
+
+    final known = availableCoupons.firstWhereOrNull(
+      (coupon) => coupon.code.toUpperCase() == code.toUpperCase(),
+    );
+
+    final error = await applyCoupon(known ?? _offerCouponStub(code));
+
+    if (error != null) {
+      print("❌ Offer coupon $code could not be applied: $error");
+      errorToast(error);
+      return false;
+    }
+
+    print("🎟️ Offer coupon $code applied automatically");
+    return true;
+  }
+
+  /// Minimal coupon object used when the offer is not in the "available"
+  /// list (e.g. the list request failed). [applyCoupon] only needs the code —
+  /// every amount still comes from the backend validation.
+  OfferCouponModel _offerCouponStub(String code) {
+    return OfferCouponModel(
+      id: '',
+      code: code,
+      title: offerCouponTitle,
+      titleEn: offerCouponTitle,
+      titleAr: '',
+      terms: '',
+      termsEn: '',
+      termsAr: '',
+      discountType: 'percentage',
+      discountValue: 0,
+      daysOfWeek: offerAllowedDays,
+      daysLabel: '',
+      slotStartTimes: offerAllowedStartTimes,
+      discountAmount: 0,
+      totalAmount: 0,
+    );
   }
 
   //-----------------------
@@ -343,16 +550,42 @@ class BookSlotController extends GetxController {
 
       // The backend already drops dates with no bookable slot left (full,
       // started, or inside the 60 min lead time) *for that area*.
-      final resp = await repository.apiGetslotdates(
+      final response = await repository.apiGetslotdates(
         availableOnly: true,
         serviceAreaId: areaId,
       );
-      final data = Slotsdatemodel.fromJson(resp.data);
+      final data = Slotsdatemodel.fromJson(response.data);
 
-      slotDates.value = data.data;
+      // An offer is often valid on specific weekdays only (e.g. Sundays), so
+      // every other date is dropped from the strip: a date the coupon does not
+      // cover could never be booked with it.
+      final availableDates = data.data
+          .where((slotDate) => _matchesOfferDay(slotDate.date))
+          .toList();
 
-      // Auto-select the first day that still has slots.
-      if (slotDates.isNotEmpty && selectedDateId == null) {
+      slotDates.value = availableDates;
+
+      if (slotDates.isEmpty) {
+        // Nothing bookable under the offer's rules for this area.
+        selectedDate.value = null;
+        selectedDateId = null;
+        selectedTimeSlot.value = null;
+        selectedSlotId.value = 0;
+        selectedSlotTime24h = "";
+        slotTimes.clear();
+        return;
+      }
+
+      final selectionStillListed = slotDates.any(
+        (slotDate) =>
+            selectedDate.value != null &&
+            isSameDate(slotDate.date, selectedDate.value!),
+      );
+
+      // Auto-select the first day that still has slots, and re-select when the
+      // previously chosen day disappeared (offer rule or area change).
+      if (!selectionStillListed) {
+        selectedDateId = null;
         updateSelectedDate(slotDates.first.date);
       }
     } catch (e) {
@@ -385,6 +618,8 @@ class BookSlotController extends GetxController {
                 slot.maxBookings <= 0 ||
                 slot.currentBookings < slot.maxBookings,
           )
+          // Offer rules: only the start times the coupon is valid at.
+          .where(_matchesOfferStartTime)
           .toList();
     } catch (e) {
       print("❌ Failed to load time slots: $e");
@@ -943,6 +1178,13 @@ class BookSlotController extends GetxController {
         Map<String, dynamic>.from(breakdown),
       );
 
+      // A coupon the customer picked by hand outranks the offer's own coupon:
+      // stop the automatic re-apply from stealing the selection back.
+      if (offerCouponCode.isNotEmpty &&
+          coupon.code.toUpperCase() != offerCouponCode.toUpperCase()) {
+        _offerCouponOptedOut = true;
+      }
+
       print(
         "🎟️ Coupon ${coupon.code} applied: -$couponDiscountAmount → $totalAmount",
       );
@@ -962,6 +1204,12 @@ class BookSlotController extends GetxController {
 
   /// Removes the applied coupon and goes back to the normal price.
   void removeCoupon() {
+    // The customer asked for no coupon: do not auto-apply the offer again.
+    _offerCouponOptedOut = true;
+    _clearCoupon();
+  }
+
+  void _clearCoupon() {
     appliedCoupon.value = null;
     couponBreakdown.value = null;
   }

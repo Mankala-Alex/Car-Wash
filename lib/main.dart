@@ -77,6 +77,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:car_wash_customer_app/app/controllers/dashboard/dashboard_controller.dart';
 import 'package:car_wash_customer_app/app/localization/localization.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -90,6 +91,7 @@ import 'app/helpers/shared_preferences.dart';
 import 'app/routes/app_pages.dart';
 import 'app/routes/app_routes.dart';
 import 'app/services/api_service.dart';
+import 'app/services/notification_language.dart';
 import 'app/services/notification_permission_service.dart';
 import 'app/services/notification_service.dart';
 import 'app/services/socket_service.dart';
@@ -211,6 +213,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       socketService.pauseSupportRoom();
     } else if (state == AppLifecycleState.resumed) {
       socketService.resumeSupportRoom();
+
+      // iOS/Android suspend the process in the background, which kills the
+      // socket: refresh the dashboard (tracking card, statuses) right away
+      // instead of waiting for the next poll.
+      if (Get.isRegistered<DashboardController>()) {
+        Get.find<DashboardController>().refreshOnResume();
+      }
     }
   }
 
@@ -231,7 +240,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void openSupportChatFromData(Map<String, dynamic> data) {
     if (data['type']?.toString() != 'SUPPORT_REPLY') return;
 
-    final conversationId = data['conversation_id']?.toString() ??
+    final conversationId =
+        data['conversation_id']?.toString() ??
         data['conversationId']?.toString() ??
         '';
     final bookingId = data['booking_id']?.toString() ?? '';
@@ -269,15 +279,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   /// Never throws — push setup must not break the app.
   Future<void> _sendFcmTokenToBackend(String token) async {
     try {
-      await ApiService.put(
-          "customers/fcm-token",
-          {
-            "fcmToken": token,
-            // Lets the backend tell an iPhone token from an Android one, so a
-            // device that never registered is visible instead of silent.
-            "platform": Platform.operatingSystem,
-          },
-          requireAuthToken: true);
+      await ApiService.put("customers/fcm-token", {
+        "fcmToken": token,
+        // Lets the backend tell an iPhone token from an Android one, so a
+        // device that never registered is visible instead of silent.
+        "platform": Platform.operatingSystem,
+        // The backend renders the notification text, so it must know which
+        // language this app is in (self-healing resync on every launch).
+        "language": await currentNotificationLanguage(),
+      }, requireAuthToken: true);
       debugPrint("FCM token refreshed and sent to backend");
     } catch (e) {
       debugPrint("Could not send the refreshed FCM token: $e");
@@ -310,9 +320,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
     // The plugin, its channels, the iOS permission prompt and the tap handler
     // all live in NotificationService (shared with the socket-driven alerts).
-    await NotificationService.instance.init(
-      onTap: handleNotificationPayload,
-    );
+    await NotificationService.instance.init(onTap: handleNotificationPayload);
 
     /// 🔥 GET TOKEN
     ///
@@ -346,7 +354,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
       // The customer is already reading this exact conversation: no banner.
       final supportConversationId = message.data['conversation_id']?.toString();
-      final isChatOnScreen = Get.currentRoute == Routes.supportChat &&
+      final isChatOnScreen =
+          Get.currentRoute == Routes.supportChat &&
           SupportChatPresence.isViewing(supportConversationId);
 
       if (isChatOnScreen) {
@@ -372,8 +381,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       openSupportChatFromData(message.data);
     });
 
-    RemoteMessage? initialMessage =
-        await FirebaseMessaging.instance.getInitialMessage();
+    RemoteMessage? initialMessage = await FirebaseMessaging.instance
+        .getInitialMessage();
 
     if (initialMessage != null) {
       debugPrint('App opened from terminated notification');

@@ -30,6 +30,7 @@ abstract class Routes {
   static const termsconditions = '/terms_conditions';
   static const aboutus = '/about_us';
   static const privacypolicy = '/privacy_policy';
+  static const accountPrivacy = '/account_privacy';
   static const deleteAccount = '/delete_account';
   static const coupondetailsview = '/coupon_details_view';
   static const bookinghistorydetailsview = '/booking_history_view';

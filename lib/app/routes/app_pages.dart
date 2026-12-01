@@ -57,6 +57,7 @@ import 'package:car_wash_customer_app/app/views/profile/coupons_list_view.dart';
 import 'package:car_wash_customer_app/app/views/profile/offer_screen_view.dart';
 import 'package:car_wash_customer_app/app/views/profile/offers_list_view.dart';
 import 'package:car_wash_customer_app/app/views/profile/privacy_policy_view.dart';
+import 'package:car_wash_customer_app/app/views/profile/account_privacy_view.dart';
 import 'package:car_wash_customer_app/app/views/profile/delete_account_view.dart';
 import 'package:car_wash_customer_app/app/views/profile/terms_conditions_view.dart';
 
@@ -201,6 +202,10 @@ class AppPages {
       name: Routes.privacypolicy,
       page: () => const PrivacyPolicyView(),
       binding: PrivacyPolicyBinding(),
+    ),
+    GetPage(
+      name: Routes.accountPrivacy,
+      page: () => const AccountPrivacyView(),
     ),
     GetPage(
       name: Routes.deleteAccount,

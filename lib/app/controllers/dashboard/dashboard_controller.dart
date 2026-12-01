@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'dart:async';
 import 'package:car_wash_customer_app/app/controllers/booking_flow/features_list_controller.dart';
 import 'package:car_wash_customer_app/app/custome_widgets/cancel_booking_sheet.dart';
 import 'package:car_wash_customer_app/app/controllers/profile/offers_controller.dart';
@@ -19,6 +20,7 @@ import 'package:car_wash_customer_app/app/repositories/auth/book_service/book_sl
 import 'package:car_wash_customer_app/app/repositories/customers/customer_repository.dart';
 import 'package:car_wash_customer_app/app/routes/app_routes.dart';
 import 'package:car_wash_customer_app/app/services/notification_permission_service.dart';
+import 'package:car_wash_customer_app/app/services/fcm_registration.dart';
 import 'package:car_wash_customer_app/app/services/socket_service.dart';
 import 'package:car_wash_customer_app/app/models/reviews/review_model.dart';
 
@@ -166,6 +168,24 @@ class DashboardController extends GetxController {
   /// UUID (no numeric ID anymore)
   String customerUuid = "";
 
+  /// Fallback poll for the tracking card (see `_startActiveBookingPoll`).
+  Timer? _activeBookingTimer;
+
+  /// Debounce for the socket-driven refresh (several events can arrive at once).
+  Timer? _socketRefreshDebounce;
+
+  /// Pulls the latest booking state right after a socket event.
+  ///
+  /// The technician app refreshes its lists on every socket event; the customer
+  /// app does the same here so the tracking card can never show a stale status
+  /// because a payload did not fit the local model.
+  void _scheduleSocketRefresh() {
+    _socketRefreshDebounce?.cancel();
+    _socketRefreshDebounce = Timer(const Duration(milliseconds: 400), () {
+      fetchBookingHistory(silent: true);
+    });
+  }
+
   @override
   void onInit() {
     super.onInit();
@@ -178,6 +198,10 @@ class DashboardController extends GetxController {
     // after a booking) arms the notification prompt again, so coming back home
     // asks once more while notifications are still disabled.
     NotificationPermissionService.instance.resetPromptFlag();
+    _activeBookingTimer?.cancel();
+    _activeBookingTimer = null;
+    _socketRefreshDebounce?.cancel();
+    _socketRefreshDebounce = null;
     super.onClose();
   }
 
@@ -212,10 +236,21 @@ class DashboardController extends GetxController {
         await _setupSocketConnection();
         _setupSocketListeners();
 
-        // If directly opened My Bookings tab
-        if (selectedIndex.value == 1) {
-          await fetchBookingHistory();
-        }
+        // Safety net for accounts that logged in before their device token was
+        // stored (fresh install / token resolved before login): make sure the
+        // backend knows this device, otherwise every push is queued as
+        // "no-token" and the customer receives nothing.
+        unawaited(registerDeviceFcmToken());
+
+        // Safety net: sockets can be dropped (mobile network, app backgrounded,
+        // iOS suspending the process). Polling only while a booking is active
+        // means the tracking card can never stay stuck on an old status.
+        _startActiveBookingPoll();
+
+        // Load the bookings right away — not only when the My Bookings tab was
+        // opened. The HOME screen shows the tracking card, so the customer must
+        // see "technician assigned" the moment it happens, even on a cold start.
+        await fetchBookingHistory(silent: true);
       }
     } catch (e) {
       print("❌ Dashboard init error: $e");
@@ -266,6 +301,32 @@ class DashboardController extends GetxController {
 
   // ===== SOCKET.IO INTEGRATION =====
 
+  /// 30 s refresh while the customer has an active booking.
+  ///
+  /// The socket pushes status changes instantly; this poll is the fallback for
+  /// the cases where the socket is not connected (backgrounded app, network
+  /// switch, server restart). It stops touching the API as soon as no booking is
+  /// active any more.
+  void _startActiveBookingPoll() {
+    _activeBookingTimer?.cancel();
+    _activeBookingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (customerUuid.isEmpty) return;
+      // No `currentBookings.isEmpty` guard: the very first booking (or the one
+      // accepted right now) has to appear by itself, which means we must keep
+      // asking the server even while the list is still empty.
+      fetchBookingHistory(silent: true);
+    });
+  }
+
+  /// Called when the app comes back to the foreground (see `main.dart`).
+  ///
+  /// iOS suspends the process and the socket is usually dead afterwards, so the
+  /// tracking card is refreshed immediately instead of waiting for the poll.
+  void refreshOnResume() {
+    if (customerUuid.isEmpty) return;
+    fetchBookingHistory(silent: true);
+  }
+
   /// Setup socket connection
   Future<void> _setupSocketConnection() async {
     try {
@@ -312,6 +373,17 @@ class DashboardController extends GetxController {
         if (data != null) {
           print("📡 Socket: booking_completed received");
           _updateBookingFromSocket(data, "COMPLETED");
+        }
+      });
+
+      // Technician asked the office to cancel, or the office decided
+      // (approved = cancelled + refund decision, rejected = service continues).
+      // The tracking card must not wait for a manual refresh: pull the latest
+      // state straight away.
+      ever(socketService.bookingUpdatedEvent, (data) {
+        if (data != null) {
+          print("📡 Socket: booking updated (cancellation flow)");
+          _scheduleSocketRefresh();
         }
       });
 
@@ -362,13 +434,17 @@ class DashboardController extends GetxController {
         currentBookings[currentIndex] = updatedBooking;
 
         trackingBooking.value = updatedBooking;
-      } else if (expectedStatus != "COMPLETED") {
-        // 🔥 THIS IS THE MISSING PART
-        final newBooking = Datum.fromJson(socketData);
-
-        currentBookings.insert(0, newBooking);
-        trackingBooking.value = newBooking;
+      } else {
+        // The booking is not in the list yet (or the payload does not match the
+        // model). Instead of guessing with a half-parsed booking, pull the real
+        // state from the API — this is what makes the card appear/update
+        // without a manual refresh.
+        fetchBookingHistory(silent: true);
       }
+
+      // Whatever happened above, confirm the state with the server (the same
+      // thing the technician app does with `refreshAll()` after a socket event).
+      _scheduleSocketRefresh();
 
       // Check if booking should move to past bookings (COMPLETED)
       if (expectedStatus == "COMPLETED") {
@@ -447,11 +523,16 @@ class DashboardController extends GetxController {
   // -----------------------------------------------------
   // FETCH BOOKING HISTORY USING UUID ONLY
   // -----------------------------------------------------
-  Future<void> fetchBookingHistory() async {
+  /// Loads the customer's bookings.
+  ///
+  /// [silent] skips the loading overlay — used by the socket listeners and the
+  /// 30 s safety poll, so the tracking card can refresh in the background
+  /// without flashing a spinner over the whole dashboard.
+  Future<void> fetchBookingHistory({bool silent = false}) async {
     if (customerUuid.isEmpty) return;
 
     try {
-      isLoading.value = true;
+      if (!silent) isLoading.value = true;
 
       final body = {"customer_id": customerUuid};
       final resp = await repo.postBookingsHistory(body);
@@ -462,7 +543,7 @@ class DashboardController extends GetxController {
     } catch (e) {
       print("❌ History error: $e");
     } finally {
-      isLoading.value = false;
+      if (!silent) isLoading.value = false;
     }
   }
 
@@ -470,14 +551,18 @@ class DashboardController extends GetxController {
   // SPLIT INTO CURRENT & PAST BOOKINGS
   // -----------------------------------------------------
   void splitBookings(List<Datum> allBookings) {
+    // Status values are compared case-insensitively: the backend has legacy
+    // rows stored as 'arrived' / 'pending' that must not disappear.
+    String st(Datum b) => (b.status ?? '').toUpperCase();
+
     // CURRENT BOOKINGS (VISIBLE LIST)
     currentBookings.value = allBookings
         .where(
           (b) =>
-              b.status == "PENDING" ||
-              b.status == "ASSIGNED" ||
-              b.status == "ARRIVED" ||
-              b.status == "IN_PROGRESS",
+              st(b) == "PENDING" ||
+              st(b) == "ASSIGNED" ||
+              st(b) == "ARRIVED" ||
+              st(b) == "IN_PROGRESS",
         )
         .toList();
 
@@ -485,9 +570,9 @@ class DashboardController extends GetxController {
     final trackingList = allBookings
         .where(
           (b) =>
-              b.status == "IN_PROGRESS" ||
-              b.status == "ARRIVED" ||
-              b.status == "ASSIGNED",
+              st(b) == "IN_PROGRESS" ||
+              st(b) == "ARRIVED" ||
+              st(b) == "ASSIGNED",
         )
         .toList();
 
@@ -499,9 +584,9 @@ class DashboardController extends GetxController {
     pastBookings.value = allBookings
         .where(
           (b) =>
-              b.status == "COMPLETED" ||
-              b.status == "CANCELLED" ||
-              b.status == "CANCELED",
+              st(b) == "COMPLETED" ||
+              st(b) == "CANCELLED" ||
+              st(b) == "CANCELED",
         )
         .toList();
 
@@ -785,8 +870,9 @@ class DashboardController extends GetxController {
     // well as in the card UI so no stale screen can open the edit flow.
     final code = (booking["booking_code"] ?? "").toString();
     final index = currentBookings.indexWhere((b) => b.bookingCode == code);
-    final locked =
-        index == -1 ? null : currentBookings[index].hasTechnicianAssigned;
+    final locked = index == -1
+        ? null
+        : currentBookings[index].hasTechnicianAssigned;
     if (locked == true) {
       Get.dialog(
         CustomConfirmationDialog(

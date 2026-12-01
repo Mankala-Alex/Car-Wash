@@ -30,6 +30,12 @@ class SocketService extends GetxService {
     null,
   );
 
+  /// Any other booking change: cancellation requested by the technician, or the
+  /// office's decision (approved = cancelled ± refund, rejected = continue).
+  Rx<Map<String, dynamic>?> bookingUpdatedEvent = Rx<Map<String, dynamic>?>(
+    null,
+  );
+
   // Reactive events for the support chat
   Rx<Map<String, dynamic>?> supportMessageEvent = Rx<Map<String, dynamic>?>(
     null,
@@ -101,6 +107,26 @@ class SocketService extends GetxService {
     _socket.on('booking_arrived', (data) => _handleBookingArrived(data));
     _socket.on('booking_started', (data) => _handleBookingStarted(data));
     _socket.on('booking_completed', (data) => _handleBookingCompleted(data));
+    // The technician asked the office to cancel, or the office decided
+    // (approved = cancelled + refund decision, rejected = service continues).
+    _socket.on(
+      'booking_status_updated',
+      (data) => _handleBookingStatusUpdated(data),
+    );
+    _socket.on(
+      'booking_cancellation_requested',
+      (data) => _handleBookingStatusUpdated(data),
+    );
+    _socket.on(
+      'booking_cancellation_reviewed',
+      (data) => _handleBookingStatusUpdated(data),
+    );
+    // Admin cancelled the booking (approval of a cancellation request).
+    _socket.on(
+      'booking_cancelled',
+      (data) => _handleBookingStatusUpdated(data),
+    );
+    _socket.on('booking_rejected', (data) => _handleBookingStatusUpdated(data));
 
     // Support chat events
     _socket.on('support:message', (data) => _handleSupportMessage(data));
@@ -141,6 +167,13 @@ class SocketService extends GetxService {
       print("❌ Disconnection error: $e");
     }
   }
+
+  /// Public wrapper: join the customer room again.
+  ///
+  /// Called right after login (the uuid only exists then) so the socket does not
+  /// stay in a room-less state when it connected before the customer signed in.
+  /// Idempotent — the server joins the same room.
+  Future<void> joinCustomerRoom() => _joinCustomerRoom();
 
   /// Join customer room with user ID
   Future<void> _joinCustomerRoom() async {
@@ -247,6 +280,19 @@ class SocketService extends GetxService {
       bookingCompletedEvent.value = bookingData;
     } catch (e) {
       print("❌ Error handling booking_completed: $e");
+    }
+  }
+
+  /// Handle any other booking change (cancellation requested / reviewed, status
+  /// updates emitted by the admin panel). The dashboard refreshes from the API,
+  /// which is what keeps the tracking card in sync with the office's decision.
+  void _handleBookingStatusUpdated(dynamic data) {
+    try {
+      final bookingData = _extractBookingData(data);
+      print("✅ Booking status event received: ${bookingData['status']}");
+      bookingUpdatedEvent.value = bookingData;
+    } catch (e) {
+      print("❌ Error handling booking status update: $e");
     }
   }
 

@@ -1,9 +1,6 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:car_wash_customer_app/app/services/api_service.dart';
 import 'package:dio/dio.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../repositories/auth/auth_repository.dart';
@@ -14,6 +11,8 @@ import '../../helpers/secure_store.dart';
 import '../../models/auth/login_model.dart';
 import '../../models/auth/otp_model.dart';
 import '../../routes/app_routes.dart';
+import '../../services/fcm_registration.dart';
+import '../../services/socket_service.dart';
 
 class OtpController extends GetxController {
   final AuthRepository repository = AuthRepository();
@@ -171,6 +170,24 @@ class OtpController extends GetxController {
 
       await SharedPrefsHelper.setString("customerUuid", customer?.id ?? "");
 
+      // The socket may already be connected from an earlier session, in which
+      // case it joined no room (the uuid did not exist yet). Re-join now so
+      // booking updates (accepted / arrived / started / completed) arrive
+      // immediately instead of waiting for a refresh.
+      try {
+        if (Get.isRegistered<SocketService>()) {
+          await Get.find<SocketService>().joinCustomerRoom();
+        }
+      } catch (_) {
+        // A socket problem must never block the login.
+      }
+
+      // The FCM token was resolved at app start, i.e. BEFORE this login — the
+      // PUT that stores it failed with 401 back then. Register it now, once an
+      // auth token exists, otherwise this account has no token at all and the
+      // backend can never deliver a booking notification to it.
+      unawaited(registerDeviceFcmToken());
+
       await SharedPrefsHelper.setString(
         "customerName",
         "${customer?.firstName ?? ""} "
@@ -185,69 +202,17 @@ class OtpController extends GetxController {
         customer?.mobile ?? "",
       );
 
-      /// commented for ios run
-      // String? fcmToken = await FirebaseMessaging.instance.getToken();
-
-      // print("REAL FCM TOKEN: $fcmToken");
-
-      // if (fcmToken != null) {
-      //   await sendFcmTokenToBackend(fcmToken);
-
-      //   /// SUBSCRIBE USER TO ALL USERS TOPIC
-      //   await FirebaseMessaging.instance.subscribeToTopic("all_users");
-
-      //   print("Subscribed to all_users topic");
-      // }
-
-      ///added for ios run
-      /// Register FCM token without blocking OTP verification
-      try {
-        final messaging = FirebaseMessaging.instance;
-        String? fcmToken;
-
-        if (Platform.isIOS) {
-          // APNs must be available before requesting the FCM token on iOS.
-          String? apnsToken;
-
-          for (int i = 0; i < 10; i++) {
-            apnsToken = await messaging.getAPNSToken();
-
-            if (apnsToken != null && apnsToken.isNotEmpty) {
-              break;
-            }
-
-            await Future.delayed(const Duration(seconds: 1));
-          }
-
-          if (apnsToken == null || apnsToken.isEmpty) {
-            print(
-              'APNs token unavailable. '
-              'Skipping FCM registration for now.',
-            );
-          } else {
-            fcmToken = await messaging.getToken();
-          }
-        } else {
-          fcmToken = await messaging.getToken();
-        }
-
-        if (fcmToken != null && fcmToken.isNotEmpty) {
-          print('REAL FCM TOKEN: $fcmToken');
-
-          await sendFcmTokenToBackend(fcmToken);
-
-          try {
-            await messaging.subscribeToTopic('all_users');
-            print('Subscribed to all_users topic');
-          } catch (e) {
-            print('Topic subscription failed: $e');
-          }
-        }
-      } catch (e, stackTrace) {
-        // Push notification registration must not prevent successful login.
-        print('FCM registration failed: $e');
-        print(stackTrace);
-      }
+      // FCM (token registration + `all_users` topic subscription) is NOT done
+      // here on purpose. `setupFCM()` in main.dart already resolves the token in
+      // the background, retries while APNs is not ready, re-sends it on refresh
+      // and (re-)subscribes to the broadcast topic — all non-blocking.
+      //
+      // Doing it again in this method meant awaiting a native Firebase round
+      // trip inside the login path: when `subscribeToTopic()` never completed
+      // (no APNs registration yet, no route to FCM) the Future never finished,
+      // so `loadingPopUp(false)` and `Get.offAllNamed(dashboard)` were never
+      // reached and the OTP screen span forever — even though the login itself
+      // had already succeeded. Login must never depend on push notifications.
       successToast("otp_verified".tr);
 
       loadingPopUp(false);
@@ -341,21 +306,5 @@ class OtpController extends GetxController {
     _expiryTimer?.cancel();
     otpCtrl.dispose();
     super.onClose();
-  }
-
-  Future<void> sendFcmTokenToBackend(String token) async {
-    try {
-      await ApiService.put(
-          "customers/fcm-token",
-          {
-            "fcmToken": token,
-            "platform": Platform.operatingSystem,
-          },
-          requireAuthToken: true);
-
-      print("FCM token sent to backend");
-    } catch (e) {
-      print("Error sending FCM token: $e");
-    }
   }
 }

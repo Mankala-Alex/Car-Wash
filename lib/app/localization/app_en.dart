@@ -32,7 +32,8 @@ const Map<String, String> enUS = {
   "doorstep_car_wash": "Doorstep Car Wash",
   "convenience_at_your_home": "Convenience at your home",
   "in_store_car_wash": "In-Store Car Wash",
-  "visit_us_for_a_premium_clean": "Visit us for a premium clean",
+  "visit_us_for_a_premium_clean":
+      "After every doorstep wash, you get a reward to use at our trusted partners.",
   "off_50": "50% OFF",
   "expires_in": "Expires in",
   "days": "days",
@@ -64,7 +65,7 @@ const Map<String, String> enUS = {
   "my_cars": "My Cars",
   "my_locations": "My Locations",
   "language_selection": "Language Selection",
-  "my_coupons": "My Coupons",
+  "my_rewards": "My Rewards",
   "offers": "Offers",
   "logout": "Logout",
   "are_you_sure_you_want_to_logout": "Are you sure you want to logout?",
@@ -156,6 +157,16 @@ const Map<String, String> enUS = {
   "no_description_available": "No description available.",
   "terms_conditions": "Terms & Conditions",
   "redeem_now": "Redeem Now",
+  "book_claim_offer": "Book & Claim Offer",
+  "choose_service_for_offer": "Choose a service",
+  "choose_service_for_offer_hint":
+      "This offer can be used on more than one service. Pick the one you want to book.",
+  "offer_applied": "Offer applied",
+  "change_coupon": "Change",
+  "every_day_any_time": "Valid every day · any time",
+  "no_dates_for_offer": "No available dates for this offer",
+  "no_offer_slots_for_this_date":
+      "No time slots available for this offer on this date",
   "no_offers_available": "No offers available",
   "visual_proof": "VISUAL PROOF",
   "before": "Before",
@@ -577,10 +588,35 @@ const Map<String, String> enUS = {
   "delete_account_item_history_kept":
       "Past bookings and payment records are kept for accounting, without your personal details",
 
+  // ---------- Account & privacy ----------
+  "account_privacy": "Account & Privacy",
+  "account_safe_with_us": "Your account is safe with us",
+  "account_privacy_desc":
+      "Manage your account settings and privacy preferences here.",
+  "delete_account_desc":
+      "Permanently delete your account and all associated data.",
+  "logout_desc": "Sign out from your account.",
+
   // ---------- Notification permission ----------
   "notifications_title": "Turn on notifications",
   "notifications_body":
       "Allow notifications so we can tell you the moment your booking is confirmed, your technician is on the way, or your car is ready.",
   "allow_notifications": "Allow notifications",
   "offers_for_you": "Offers for you",
+
+  // -------- Cancellation raised by the technician / review outcome --------
+  "cancel_under_review": "Cancellation request under review",
+  "cancel_under_review_technician":
+      "Cancellation under review — your technician reported a problem",
+  "cancel_rejected_title": "Cancellation request rejected",
+  "cancel_approved_title": "Cancellation approved",
+  "cancelled_by_technician": "Cancelled by the technician",
+  "cancel_reason": "Reason",
+  "refund_approved_amount":
+      "Refunded {{amount}} SAR to your original payment method",
+  "refund_not_required": "No payment was taken for this booking",
+  "refund_processing": "Our team is processing your refund",
+  "review_from_office": "Message from our team",
+  "refund_rejected": "No refund was approved for this booking",
+  "refund_decision_pending": "Our team will decide about the refund",
 };

@@ -46,6 +46,7 @@ class BookSlotView extends GetView<BookSlotController> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildServiceCard(context),
+                  _buildOfferBanner(context),
                   const SizedBox(height: 16),
                   Text(
                     "select_your_vehicle".tr,
@@ -354,8 +355,63 @@ class BookSlotView extends GetView<BookSlotController> {
     );
   }
 
-  // ---------------- AREA GATE (slots are per area) ----------------
+  // ---------------- OFFER BANNER ----------------
 
+  /// Shown when the booking was started from an offer ("Book & Claim Offer"):
+  /// the code that is applied automatically plus the days/times it covers.
+  Widget _buildOfferBanner(BuildContext context) {
+    if (!controller.isOfferBooking) return const SizedBox.shrink();
+
+    final restriction = controller.offerRestrictionLabel;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.secondaryLight.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: AppColors.secondaryLight.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: const BoxDecoration(
+              color: AppColors.secondaryLight,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.local_offer, size: 16, color: Colors.white),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "${'offer_applied'.tr}: ${controller.offerCouponCode}",
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDefaultLight,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  restriction.isEmpty ? 'every_day_any_time'.tr : restriction,
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------- AREA GATE (slots are per area) ----------------
   /// Slots belong to a service area, so nothing can be picked before the
   /// address is known. This explains it instead of showing an empty row.
   Widget _buildAreaGateHint(BuildContext context) {
@@ -420,10 +476,16 @@ class BookSlotView extends GetView<BookSlotController> {
       }
 
       if (controller.slotDates.isEmpty) {
+        // When an offer limits the weekdays, name the offer instead of blaming
+        // the area (e.g. a Sunday-only offer with no Sunday left to book).
+        final String message = controller.hasOfferDayRestriction
+            ? "no_dates_for_offer".tr
+            : "no_dates_for_your_area".tr;
+
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(
-            "no_dates_for_your_area".tr,
+            message,
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
           ),
         );
@@ -521,10 +583,14 @@ class BookSlotView extends GetView<BookSlotController> {
       }
 
       if (controller.slotTimes.isEmpty) {
+        final String message = controller.hasOfferSlotRestriction
+            ? "no_offer_slots_for_this_date".tr
+            : "no_slots_available_for_this_date".tr;
+
         return Padding(
           padding: const EdgeInsets.all(8.0),
           child: Text(
-            "no_slots_available_for_this_date".tr,
+            message,
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
         );
@@ -1046,7 +1112,20 @@ class BookSlotView extends GetView<BookSlotController> {
               ),
             ),
             const SizedBox(width: 8),
-            if (applied != null)
+            if (applied != null) ...[
+              // The offer coupon is applied automatically, so swapping to
+              // another coupon must stay reachable.
+              TextButton(
+                onPressed: () => _openCouponSheet(context),
+                child: Text(
+                  'change_coupon'.tr.toUpperCase(),
+                  style: const TextStyle(
+                    color: AppColors.secondaryLight,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
               TextButton(
                 onPressed: () {
                   controller.removeCoupon();
@@ -1060,8 +1139,8 @@ class BookSlotView extends GetView<BookSlotController> {
                     fontSize: 12,
                   ),
                 ),
-              )
-            else
+              ),
+            ] else
               OutlinedButton(
                 onPressed: () => _openCouponSheet(context),
                 style: OutlinedButton.styleFrom(

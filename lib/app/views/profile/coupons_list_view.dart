@@ -22,7 +22,7 @@ class CouponsListView extends GetView<CouponsListController> {
     return Scaffold(
       backgroundColor: AppColors.bgLight,
       appBar: AppBar(
-        title: Text("my_coupons".tr),
+        title: Text("my_rewards".tr),
         centerTitle: true,
         backgroundColor: Colors.white,
         elevation: 0,

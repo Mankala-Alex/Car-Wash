@@ -39,6 +39,16 @@ class Datum {
   /// NULL | REQUESTED | APPROVED | REJECTED — set by the cancellation flow.
   final String? cancellationStatus;
 
+  /// Who raised the cancellation request: CUSTOMER | TECHNICIAN | SYSTEM.
+  final String? cancellationRequestedBy;
+
+  /// Reason the technician/customer picked (localised label at the time).
+  final String? cancellationReasonLabel;
+  final String? cancellationNotes;
+
+  /// The office's message shown to the customer after they reviewed it.
+  final String? cancellationReviewMessage;
+
   /// Why an admin rejected the last request (shown to the customer).
   final String? cancellationRejectionReason;
 
@@ -100,6 +110,10 @@ class Datum {
     required this.images,
     required this.videos,
     this.cancellationStatus,
+    this.cancellationRequestedBy,
+    this.cancellationReasonLabel,
+    this.cancellationNotes,
+    this.cancellationReviewMessage,
     this.cancellationRejectionReason,
     this.cancellationRejectionCount = 0,
     this.refundStatus,
@@ -197,6 +211,14 @@ class Datum {
   bool get isCancellationRejected =>
       (cancellationStatus ?? '').toUpperCase() == 'REJECTED';
 
+  /// Who raised the cancellation: CUSTOMER | TECHNICIAN | SYSTEM.
+  bool get isCancelledByTechnician =>
+      (cancellationRequestedBy ?? '').toUpperCase() == 'TECHNICIAN';
+
+  /// The office approved it (customer is refunded when something was paid).
+  bool get isCancellationApproved =>
+      (cancellationStatus ?? '').toUpperCase() == 'APPROVED';
+
   /// True once the booking was cancelled (admin approved).
   bool get isCancelled {
     final s = status.toUpperCase();
@@ -220,6 +242,11 @@ class Datum {
       slotId: json["slot_id"] ?? 0,
       customerId: json["customer_id"] ?? "",
       cancellationStatus: json["cancellation_status"]?.toString(),
+      cancellationRequestedBy: json["cancellation_requested_by"]?.toString(),
+      cancellationReasonLabel: json["cancellation_reason_label"]?.toString(),
+      cancellationNotes: json["cancellation_notes"]?.toString(),
+      cancellationReviewMessage: json["cancellation_review_message"]
+          ?.toString(),
       cancellationRejectionReason: json["cancellation_rejection_reason"]
           ?.toString(),
       cancellationRejectionCount:

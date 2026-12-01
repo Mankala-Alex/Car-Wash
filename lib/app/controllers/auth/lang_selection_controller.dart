@@ -11,22 +11,26 @@ class LangSelectionController extends GetxController {
       SharedPrefsHelper.languageCode,
     );
 
-    //selectedValue.value = languageCode;
+    // Preselect what the customer used last time (nothing to change on a first
+    // install).
+    if (languageCode.isNotEmpty) {
+      selectedValue.value = languageCode;
+    }
 
     super.onInit();
   }
 
-  void changeLanguage() {
-    // SharedPrefsHelper.setString(SharedPrefsHelper.lang, selectedValue.value);
-    //
-
+  Future<void> changeLanguage() async {
+    // Await the writes: navigating away before they finish is how the stored
+    // language used to stay on the old value while the UI was already Arabic
+    // (and therefore why notifications kept arriving in English).
     if (selectedValue.value == 'en') {
-      SharedPrefsHelper.setString(SharedPrefsHelper.languageCode, 'en');
-      SharedPrefsHelper.setString(SharedPrefsHelper.countryCode, 'US');
+      await SharedPrefsHelper.setString(SharedPrefsHelper.languageCode, 'en');
+      await SharedPrefsHelper.setString(SharedPrefsHelper.countryCode, 'US');
       Get.updateLocale(const Locale('en', 'US'));
     } else {
-      SharedPrefsHelper.setString(SharedPrefsHelper.languageCode, 'ar');
-      SharedPrefsHelper.setString(SharedPrefsHelper.countryCode, 'SA');
+      await SharedPrefsHelper.setString(SharedPrefsHelper.languageCode, 'ar');
+      await SharedPrefsHelper.setString(SharedPrefsHelper.countryCode, 'SA');
       Get.updateLocale(const Locale('ar', 'SA'));
     }
     Get.offNamed('/login');

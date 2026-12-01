@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
-import 'package:car_wash_customer_app/app/controllers/booking_flow/features_list_controller.dart';
 import 'package:car_wash_customer_app/app/controllers/profile/offer_screen_controller.dart';
 import 'package:car_wash_customer_app/app/custome_widgets/new_user_offer_popup.dart';
 import 'package:car_wash_customer_app/app/custome_widgets/riyal_amount.dart';
+import 'package:car_wash_customer_app/app/helpers/amount_formatter.dart';
+import 'package:car_wash_customer_app/app/models/booking%20slot/services_model.dart';
 import 'package:car_wash_customer_app/app/models/offers_model.dart';
+import 'package:car_wash_customer_app/app/theme/app_theme.dart';
 
 class OfferScreenView extends GetView<OfferScreenController> {
   const OfferScreenView({super.key});
@@ -54,19 +56,12 @@ class OfferScreenView extends GetView<OfferScreenController> {
   String _servicesText(Offersmodel offer) {
     if (offer.serviceIds.isEmpty) return "all_services".tr;
 
-    try {
-      if (Get.isRegistered<FeaturesListController>()) {
-        final services = Get.find<FeaturesListController>().services;
-        final names = offer.serviceIds.map((id) {
-          final match = services.firstWhereOrNull((s) => s.id == id);
-          return match?.getLocalizedName() ?? id;
-        }).toList();
+    final names = offer.serviceIds.map((id) {
+      final match = controller.services.firstWhereOrNull((s) => s.id == id);
+      return match?.getLocalizedName() ?? id;
+    }).toList();
 
-        if (names.isNotEmpty) return names.join(", ");
-      }
-    } catch (_) {
-      // Fall through to the id count when the service list is not loaded.
-    }
+    if (names.isNotEmpty) return names.join(", ");
 
     return offer.serviceIds.length.toString();
   }
@@ -116,6 +111,7 @@ class OfferScreenView extends GetView<OfferScreenController> {
           ),
         ),
       ),
+      bottomNavigationBar: _buildClaimButton(),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
@@ -380,6 +376,198 @@ class OfferScreenView extends GetView<OfferScreenController> {
           ),
         ),
       ],
+    );
+  }
+
+  // ---------------- BOOK & CLAIM OFFER ----------------
+
+  /// Fixed bottom button.
+  ///
+  /// * one eligible service  -> goes straight to "Confirm Car Wash"
+  /// * several               -> opens the service picker sheet first
+  Widget _buildClaimButton() {
+    return Container(
+      color: Colors.white,
+      child: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        child: SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: Obx(() {
+            final bool isBusy = controller.isPreparingBooking.value ||
+                controller.isLoadingServices.value;
+
+            return ElevatedButton(
+              onPressed: isBusy ? null : () => _claimOffer(),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.secondaryLight,
+                disabledBackgroundColor:
+                    AppColors.secondaryLight.withValues(alpha: 0.5),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(25),
+                ),
+              ),
+              child: isBusy
+                  ? const SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        valueColor: AlwaysStoppedAnimation(Colors.white),
+                      ),
+                    )
+                  : Text(
+                      "book_claim_offer".tr,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _claimOffer() async {
+    await controller.claimOffer();
+
+    // More than one service is covered by the offer -> let the customer pick.
+    if (controller.needsServiceSelection) {
+      await _showServicePicker();
+    }
+  }
+
+  /// Bottom sheet with the services this offer can be booked with.
+  Future<void> _showServicePicker() async {
+    final services = controller.offerServices;
+    if (services.isEmpty) return;
+
+    final context = Get.context;
+    if (context == null) return;
+
+    await Get.bottomSheet(
+      Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.75,
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 45,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'choose_service_for_offer'.tr,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'choose_service_for_offer_hint'.tr,
+              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+            ),
+            const SizedBox(height: 12),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: services.length,
+                separatorBuilder: (_, __) => const Divider(height: 18),
+                itemBuilder: (_, index) => _buildServiceTile(services[index]),
+              ),
+            ),
+          ],
+        ),
+      ),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+    );
+  }
+
+  Widget _buildServiceTile(Servicesmodel service) {
+    return InkWell(
+      onTap: () {
+        Get.back(); // close the sheet before pushing the booking screen
+        controller.openBooking(service);
+      },
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: AppColors.secondaryLight.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.local_car_wash,
+                color: AppColors.secondaryLight,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    service.getLocalizedName(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  if (service.getLocalizedDescription().isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      service.getLocalizedDescription(),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            RiyalAmount(
+              formatAmount(service.totalAmount),
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right, size: 20, color: Colors.grey),
+          ],
+        ),
+      ),
     );
   }
 }

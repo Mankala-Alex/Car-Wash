@@ -126,6 +126,9 @@ class LocationDetailsView extends GetView<LocationDetailsController> {
               controller: controller.phoneController,
               keyboardType: TextInputType.phone,
               textInputAction: TextInputAction.done,
+              // Phone numbers are left-to-right even in Arabic, otherwise the
+              // leading '+' of the prefilled number jumps to the other end.
+              textDirection: TextDirection.ltr,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: _inputStyle('enter_phone_number'.tr),
             ),
